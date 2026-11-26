@@ -1,7 +1,7 @@
 """字母寵物's word pictures (the sticker book), the parents' reward icons
 and four more button pictures, in the picture-book style of storybook.py.
 
-    python3 words.py      # writes app/assets/art/words/, rewards/ and four items/
+    python3 words.py      # writes app/assets/art/words/, rewards/ and five items/
 
 - words/<id>.svg: 240 x 240, one picture for the word of each capital
   letter (A apple ... Z zebra; the id is the English word, spaces and
@@ -11,9 +11,10 @@ and four more button pictures, in the picture-book style of storybook.py.
   Both kinds are drawn freely and then centred and scaled so the subject
   fills the square less a 12-unit margin; the script prints each scale
   (near 1, so lines keep the same weight everywhere).
-- items/block.svg, magnifier.svg, book.svg, task.svg: 120 x 120 like
-  pets.py's items. block.svg's front face is plain, centred on (60, 64)
-  (BLOCK_FACE), so the app can print a letter there.
+- items/block.svg, magnifier.svg, book.svg, task.svg, paper_pencil.svg:
+  120 x 120 like pets.py's items. block.svg's front face is plain, centred
+  on (60, 64) (BLOCK_FACE), so the app can print a letter there.
+  paper_pencil.svg is the rest screen's 「去拿筆在紙上寫寫看吧」.
 """
 import math
 import pathlib
@@ -40,7 +41,7 @@ WORDS = ["apple", "ball", "cat", "dog", "egg", "fish", "grapes", "hat", "ice_cre
          "nose", "orange", "pig", "queen", "rabbit", "sun", "tree", "umbrella", "violin", "watermelon", "xylophone",
          "yo_yo", "zebra"]
 REWARDS = ["ice_cream", "park", "toy", "book", "hug", "star"]
-NEW_ITEMS = ["block", "magnifier", "book", "task"]
+NEW_ITEMS = ["block", "magnifier", "book", "task", "paper_pencil"]
 BLOCK_FACE = {"x": 21, "y": 25, "w": 78, "h": 78}   # the block's plain front face, in its 120 x 120 units
 
 
@@ -944,7 +945,29 @@ def task(d):
     return P
 
 
-ITEM_DRAW = {"block": block, "magnifier": magnifier, "book": book, "task": task}
+def paper_pencil(d):
+    """A sheet of paper with an A written on it and a pencil lying across:
+    the rest screen sends the child to write on real paper."""
+    paper, lead, wood_tip = "#FFFDF8", "#6E6460", "#F3D3A8"
+    sheet = d.poly([(12, 22), (90, 14), (98, 106), (20, 112)], r=6, j=0.5, bow=0.8)
+    P = [d.fill(sheet, paper, lw=2.6, edge="#D9C6B0")]
+    for k in range(4):
+        y = 40 + 18 * k
+        P.append(line(d, [(24, y + 2), (86, y - 4)], "#DCE8F0", 2.2, j=0.2))
+    P.append(line(d, [(32, 92), (48, 38), (66, 88)], CORAL, 5.5, j=0.5))
+    P.append(line(d, [(40, 72), (60, 70)], CORAL, 5.5, j=0.4))
+    # The pencil, from its eraser (top right) down to its point.
+    x, y, ang = 104, 18, 122
+    P.append(d.fill(d.poly(place([(-10, -7.5), (0, -7.5), (0, 7.5), (-10, 7.5)], x, y, ang), r=3, j=0.3, bow=0.4), PINK, lw=2.4))
+    P.append(d.fill(d.poly(place([(0, -7.5), (50, -7.5), (50, 7.5), (0, 7.5)], x, y, ang), r=2, j=0.3, bow=0.4), MUSTARD, lw=2.4))
+    P.append(line(d, place([(4, 0), (46, 0)], x, y, ang), dark(MUSTARD, 0.18), 2, 0.6, j=0.2))
+    P.append(d.fill(d.poly(place([(-2, -8), (5, -8), (5, 8), (-2, 8)], x, y, ang), r=1.5, j=0.2, bow=0.3), "#C9D3DA", lw=2.2))
+    P.append(d.fill(d.poly(place([(50, -7.5), (66, 0), (50, 7.5)], x, y, ang), r=2, j=0.3, bow=0.4), wood_tip, lw=2.2))
+    P.append(d.fill(d.poly(place([(61, -2.4), (67, 0), (61, 2.4)], x, y, ang), r=1, j=0.1, bow=0.2), lead, lw=1.6))
+    return P
+
+
+ITEM_DRAW = {"block": block, "magnifier": magnifier, "book": book, "task": task, "paper_pencil": paper_pencil}
 
 
 # ---------------------------------------------------------------- writing

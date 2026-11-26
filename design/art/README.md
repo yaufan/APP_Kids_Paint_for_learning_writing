@@ -17,7 +17,7 @@
 | `pets.py` | 7 隻寵物（含開心、睡覺的眼睛）、`pets.json`、蛋（整顆和裂成兩半）、`eggs.json`、照顧用的小圖、寶寶圍兜和帽子 | `pets/`、`eggs/`、`items/`、`wear/` |
 | `homes.py` | 7 個寵物的家（背景，1080×1920） | `homes/` |
 | `story.py` | 開場故事 3 張（1080×1080） | `story/` |
-| `words.py` | 貼紙簿的 26 張單字圖（A apple～Z zebra）、家長設定的 6 個獎勵圖示、積木、放大鏡、貼紙簿、今天的任務 | `words/`、`rewards/`、`items/` |
+| `words.py` | 貼紙簿的 26 張單字圖（A apple～Z zebra）、家長設定的 6 個獎勵圖示、積木、放大鏡、貼紙簿、今天的任務、紙和鉛筆 | `words/`、`rewards/`、`items/` |
 | `icon.py` | APP 圖示：小狗抱著寫著 A 的木頭積木 | Android、iOS 的圖示資料夾 |
 | `preview.py` | 全部的圖排在一張大圖上（單字圖和獎勵圖還會用手機上的大小 90 像素再排一次），順便檢查寵物有沒有站在圖的最下緣 | 你指定的 PNG |
 
@@ -66,11 +66,12 @@ python3 preview.py 預覽.png         # 全部的圖排成一張，看看對不�
 都是 120×120：bowl、cookie（中間空著，APP 自己寫字母）、sponge、shower、ball、bubbleBall、moon、star、heart、giftClosed、giftOpen、brush、blanket、zzz、feast_closed、feast_open、sun。
 `wear/bib.svg`、`wear/cap.svg`；`wear/wear.json` 寫著對齊點：圍兜的脖子在 (60, 24)，放在 `mouth` 下面一點；帽子的帽緣在 (60, 90)，放在頭頂（`head.cy - head.r × 0.8` 附近）。
 
-另外四張（`words.py` 畫的，一樣 120×120）：
+另外五張（`words.py` 畫的，一樣 120×120）：
 - `block.svg`：木頭積木，前面是空的，APP 自己印字母。前面那一面是 (21, 25) 起、78×78，中心在 (60, 64)（`words.py` 的 `BLOCK_FACE`）。
 - `magnifier.svg`：放大鏡（找字母的按鈕）。
 - `book.svg`：合起來的繪本，封面有一顆星星（貼紙簿的按鈕）。
 - `task.svg`：夾板上的小清單，打了兩個勾（今天的任務；APP 用 30 像素也看得懂）。
+- `paper_pencil.svg`：一張寫了 A 的紙和一枝鉛筆（玩的時間到了的休息畫面：「去拿筆在紙上寫寫看吧」）。
 
 ### 單字圖 `words/`
 貼紙簿裡每學會一個大寫字母，就貼上它的單字圖。240×240，背景透明，東西放在正中間、四周留 12 單位。檔名就是英文單字（空格和 `-` 換成 `_`），和 `glyphs.json` 的 `en` 對得上：

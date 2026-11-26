@@ -272,6 +272,18 @@ void main() {
       expect(app.game.rewardToShow, isNull);
       await shot('27_home_after');
 
+      // The play time is up: the pet gets sleepy, and the child goes to
+      // write on paper. A parent can let play go on.
+      app.now = app.now.add(Duration(minutes: app.game.settings.minutes + 1));
+      await app.settle(2600);
+      expect(app.location, '/rest');
+      expect(find.text(Strings.restLine), findsOneWidget);
+      await app.settle(600);
+      await shot('28_rest');
+      await app.tapLabel(Strings.restParent, ms: 600);
+      await app.answerGate();
+      expect(app.location, '/home');
+
       await app.end();
     }, timeout: const Timeout(Duration(minutes: 6)));
   }

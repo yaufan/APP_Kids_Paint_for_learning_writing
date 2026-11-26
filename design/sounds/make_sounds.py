@@ -601,6 +601,22 @@ def lights_out():
     return place(1.25, parts + [(0.36, 0.18 * warm)])
 
 
+def yawn():
+    """The pet gets sleepy (the play time is up): a long, soft, breathy
+    "haa-aaah", up and then slowly down, and a little sigh."""
+    rng = np.random.default_rng(71)
+    dur = 1.5
+    t = t_of(dur)
+    f0 = glide(t, (0, 300), (0.35, 420), (0.8, 360), (1.2, 250), (dur, 210))
+    f1 = glide(t, (0, 520), (0.4, 820), (1.0, 760), (dur, 560))
+    f2 = glide(t, (0, 1500), (0.4, 1250), (dur, 1050))
+    x = voice(f0, [(f1, 140, 1.0), (f2, 200, 0.5), (2700, 300, 0.1)], rng, breath=0.5)
+    x *= np.interp(t, [0, 0.25, 0.9, dur], [0.0, 1.0, 0.8, 0.0]) ** 1.2
+    n = int(0.45 * SR)
+    sigh = bandpass(rng.standard_normal(n), 400, 2200) * np.hanning(n) * 0.25
+    return place(2.05, [(0, x), (1.5, sigh)])
+
+
 def crack():
     """The egg: crk, crk, crrrk, and the shell comes open with a pok."""
     rng = np.random.default_rng(47)
@@ -745,7 +761,7 @@ SHORT = {
     "celebrate": (celebrate, 0.70), "star": (star, 0.60), "letter_done": (letter_done, 0.62),
     "stroke_done": (stroke_done, 0.50), "oops": (oops, 0.58), "tap": (tap, 0.50), "pop": (pop, 0.55),
     "cookie": (cookie, 0.72), "chew": (chew, 0.62), "bubbles": (bubbles, 0.55), "rinse": (rinse, 0.50),
-    "ball": (ball, 0.72), "lights_out": (lights_out, 0.55), "crack": (crack, 0.72), "giggle": (giggle, 0.60),
+    "ball": (ball, 0.72), "lights_out": (lights_out, 0.55), "yawn": (yawn, 0.5), "crack": (crack, 0.72), "giggle": (giggle, 0.60),
     "happy": (happy, 0.60),
     "call_puppy": (call_puppy, 0.65), "call_kitten": (call_kitten, 0.60), "call_bunny": (call_bunny, 0.50),
     "call_dino": (call_dino, 0.65), "call_dolphin": (call_dolphin, 0.50), "call_octopus": (call_octopus, 0.60),

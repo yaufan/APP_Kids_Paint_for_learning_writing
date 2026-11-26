@@ -20,7 +20,7 @@ class LettersScreen extends ConsumerStatefulWidget {
   ConsumerState<LettersScreen> createState() => _LettersScreenState();
 }
 
-class _LettersScreenState extends ConsumerState<LettersScreen> {
+class _LettersScreenState extends ConsumerState<LettersScreen> with HushOnLeave {
   final _next = GlobalKey();
   late final Sounds _sounds;
 
@@ -31,7 +31,7 @@ class _LettersScreenState extends ConsumerState<LettersScreen> {
     _sounds.hold(this, Music.write);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
-      if (ref.read(gameProvider).settings.voice) ref.read(voiceProvider).say(Strings.pickLetter);
+      speak(ref, Strings.pickLetter);
       final c = _next.currentContext;
       if (c != null) Scrollable.ensureVisible(c, alignment: 0.4, duration: const Duration(milliseconds: 400));
     });
@@ -48,14 +48,16 @@ class _LettersScreenState extends ConsumerState<LettersScreen> {
     final book = ref.watch(glyphBookProvider);
     final g = ref.watch(gameProvider);
     final next = g.suggest([for (final x in book.all) x.id]);
-    return Scaffold(
+    return BackKey(
+        onBack: () => goBack(context),
+        child: Scaffold(
       body: Paper(
         child: SafeArea(
           child: Column(children: [
             Padding(
               padding: const EdgeInsets.fromLTRB(12, 8, 12, 4),
               child: Row(children: [
-                CornerButton(label: Strings.home, icon: Icons.home_rounded, onTap: () => context.pop()),
+                CornerButton(label: Strings.home, icon: Icons.home_rounded, onTap: () => goBack(context)),
                 const SizedBox(width: 12),
                 const Expanded(child: Text(Strings.pickLetter, style: TextStyle(fontSize: 26, fontWeight: FontWeight.w700, color: Book.ink))),
               ]),
@@ -86,7 +88,7 @@ class _LettersScreenState extends ConsumerState<LettersScreen> {
           ]),
         ),
       ),
-    );
+    ));
   }
 }
 

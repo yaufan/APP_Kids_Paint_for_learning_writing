@@ -2,7 +2,6 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:go_router/go_router.dart';
 
 import '../../app/strings.dart';
 import '../../app/theme.dart';
@@ -20,7 +19,7 @@ class BookScreen extends ConsumerStatefulWidget {
   ConsumerState<BookScreen> createState() => _BookScreenState();
 }
 
-class _BookScreenState extends ConsumerState<BookScreen> {
+class _BookScreenState extends ConsumerState<BookScreen> with HushOnLeave {
   late final Sounds _sounds;
   Glyph? _open;
 
@@ -39,7 +38,7 @@ class _BookScreenState extends ConsumerState<BookScreen> {
   }
 
   void _say(String zh, {String? en}) {
-    if (mounted && ref.read(gameProvider).settings.voice) ref.read(voiceProvider).say(zh, en: en);
+    if (mounted) speak(ref, zh, en: en);
   }
 
   void _tap(Glyph g, int stars) {
@@ -60,7 +59,9 @@ class _BookScreenState extends ConsumerState<BookScreen> {
     final groups = [for (final x in book.groups) if (x.glyphs.first.kind != GlyphKind.warmup) x];
     final got = [for (final x in groups) ...x.glyphs].where((x) => (g.glyphs[x.id]?.best ?? 0) > 0).length;
     final all = [for (final x in groups) ...x.glyphs].length;
-    return Scaffold(
+    return BackKey(
+        onBack: () => goBack(context),
+        child: Scaffold(
       body: Paper(
         child: SafeArea(
           child: Stack(children: [
@@ -68,7 +69,7 @@ class _BookScreenState extends ConsumerState<BookScreen> {
               Padding(
                 padding: const EdgeInsets.fromLTRB(12, 8, 16, 4),
                 child: Row(children: [
-                  CornerButton(label: Strings.home, icon: Icons.home_rounded, onTap: () => context.pop()),
+                  CornerButton(label: Strings.home, icon: Icons.home_rounded, onTap: () => goBack(context)),
                   const SizedBox(width: 12),
                   const Expanded(child: Text(Strings.book, style: TextStyle(fontSize: 26, fontWeight: FontWeight.w700, color: Book.ink))),
                   Text('$got／$all', style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w700, color: Book.inkSoft)),
@@ -104,7 +105,7 @@ class _BookScreenState extends ConsumerState<BookScreen> {
           ]),
         ),
       ),
-    );
+    ));
   }
 }
 

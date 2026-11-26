@@ -37,3 +37,33 @@ class GameNotifier extends Notifier<Game> {
 
   void settings(Settings Function(Settings s) f) => change((g, _) => g.copyWith(settings: f(g.settings)));
 }
+
+/// A simple on/off flag shared by the screens and the play-time keeper.
+class Flag extends Notifier<bool> {
+  @override
+  bool build() => false;
+
+  void set(bool on) => state = on;
+}
+
+/// The app is in the background: nothing is said (RestGuard sets it).
+final hiddenProvider = NotifierProvider<Flag, bool>(Flag.new);
+
+/// Whether a letter is being written: when the play time is up, it may be
+/// finished first (at most [RestGuard.finishLetter]). The screen writing it
+/// holds it, so a screen going away cannot let go of the next one's letter.
+final busyProvider = Provider<Busy>((ref) => Busy());
+
+class Busy {
+  Object? _owner;
+
+  bool get busy => _owner != null;
+
+  /// [owner] is writing a letter.
+  void start(Object owner) => _owner = owner;
+
+  /// [owner]'s letter is done (or it went away); another screen's goes on.
+  void end(Object owner) {
+    if (identical(_owner, owner)) _owner = null;
+  }
+}

@@ -106,7 +106,7 @@ class RewardsEditor extends ConsumerWidget {
       OutlinedButton.icon(
         key: const ValueKey('add-reward'),
         onPressed: () async {
-          final added = await showDialog<Reward>(context: context, builder: (_) => const _NewReward());
+          final added = await showDialog<Reward>(context: context, builder: (_) => _NewReward(learnedMost: ref.read(glyphBookProvider).all.length));
           if (added != null) game.change((g, _) => g.addReward(added.goal, added.target, added.text, added.icon));
         },
         icon: const Icon(Icons.add_rounded),
@@ -118,7 +118,10 @@ class RewardsEditor extends ConsumerWidget {
 }
 
 class _NewReward extends StatefulWidget {
-  const _NewReward();
+  const _NewReward({required this.learnedMost});
+
+  /// 「學會幾個字」 can be at most every character there is.
+  final int learnedMost;
 
   @override
   State<_NewReward> createState() => _NewRewardState();
@@ -129,6 +132,8 @@ class _NewRewardState extends State<_NewReward> {
   var _target = 30;
   var _icon = 'park';
   final _text = TextEditingController();
+
+  int get _most => _goal == RewardGoal.learned ? widget.learnedMost : 999;
 
   @override
   void dispose() {
@@ -148,7 +153,10 @@ class _NewRewardState extends State<_NewReward> {
                   key: ValueKey('goal-${goal.name}'),
                   label: Text(Strings.goalName(goal)),
                   selected: _goal == goal,
-                  onSelected: (_) => setState(() => _goal = goal),
+                  onSelected: (_) => setState(() {
+                    _goal = goal;
+                    _target = _target.clamp(1, _most);
+                  }),
                 ),
             ]),
             const SizedBox(height: 10),
@@ -157,7 +165,11 @@ class _NewRewardState extends State<_NewReward> {
               const Spacer(),
               IconButton(key: const ValueKey('target-less'), icon: const Icon(Icons.remove_circle_outline), onPressed: _target > 1 ? () => setState(() => _target -= _target > 10 ? 5 : 1) : null),
               Text('$_target', style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w700)),
-              IconButton(key: const ValueKey('target-more'), icon: const Icon(Icons.add_circle_outline), onPressed: () => setState(() => _target += _target >= 10 ? 5 : 1)),
+              IconButton(
+                key: const ValueKey('target-more'),
+                icon: const Icon(Icons.add_circle_outline),
+                onPressed: _target < _most ? () => setState(() => _target = (_target + (_target >= 10 ? 5 : 1)).clamp(1, _most)) : null,
+              ),
             ]),
             TextField(key: const ValueKey('reward-text'), controller: _text, decoration: const InputDecoration(labelText: Strings.rewardText), maxLength: 20),
             const Text(Strings.rewardIcon, style: TextStyle(fontSize: 14, color: Book.inkSoft)),

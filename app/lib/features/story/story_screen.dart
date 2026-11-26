@@ -10,7 +10,6 @@ import '../../app/widgets.dart';
 import '../../core/pets.dart';
 import '../../core/providers.dart';
 import '../../core/sounds.dart';
-import '../../core/voice.dart';
 
 /// The opening story: the picture book opens on the pet house at the edge
 /// of the letter forest, eggs appear at its door, and the child takes one
@@ -22,20 +21,18 @@ class StoryScreen extends ConsumerStatefulWidget {
   ConsumerState<StoryScreen> createState() => _StoryScreenState();
 }
 
-class _StoryScreenState extends ConsumerState<StoryScreen> {
+class _StoryScreenState extends ConsumerState<StoryScreen> with HushOnLeave {
   var _page = 0;
   Species? _picked;
 
   bool get _picking => _page >= Strings.storyPages.length;
 
   late final Sounds _sounds;
-  late final Voice _voice;
 
   @override
   void initState() {
     super.initState();
     _sounds = ref.read(soundsProvider);
-    _voice = ref.read(voiceProvider);
     _sounds.hold(this, Music.homeLand);
     WidgetsBinding.instance.addPostFrameCallback((_) => _read());
   }
@@ -43,13 +40,12 @@ class _StoryScreenState extends ConsumerState<StoryScreen> {
   @override
   void dispose() {
     _sounds.release(this);
-    _voice.stop();
     super.dispose();
   }
 
   void _read() {
-    if (!mounted || !ref.read(gameProvider).settings.voice) return;
-    ref.read(voiceProvider).say(_picking ? Strings.pickEgg : Strings.storyPages[_page]);
+    if (!mounted) return;
+    speak(ref, _picking ? Strings.pickEgg : Strings.storyPages[_page]);
   }
 
   void _turn() {
@@ -60,7 +56,7 @@ class _StoryScreenState extends ConsumerState<StoryScreen> {
   void _pick(Species s) {
     ref.read(soundsProvider).play(Sfx.pop);
     setState(() => _picked = s);
-    if (ref.read(gameProvider).settings.voice) ref.read(voiceProvider).say(Strings.eggOf(s));
+    speak(ref, Strings.eggOf(s));
   }
 
   void _takeHome() {
@@ -73,7 +69,9 @@ class _StoryScreenState extends ConsumerState<StoryScreen> {
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
+    // The first screen: the back key does nothing (it would close the app).
+    return BackKey(
+        child: Scaffold(
       body: Paper(
         child: SafeArea(
           child: AnimatedSwitcher(
@@ -86,7 +84,7 @@ class _StoryScreenState extends ConsumerState<StoryScreen> {
           ),
         ),
       ),
-    );
+    ));
   }
 
   Widget _storyPage(BuildContext context) {

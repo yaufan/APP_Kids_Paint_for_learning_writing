@@ -215,6 +215,7 @@ class Settings {
     this.dailyGoal = 5,
     this.dailyTasks = 3,
     this.full = true,
+    this.minutes = 15,
   });
 
   final Strictness strictness;
@@ -233,7 +234,13 @@ class Settings {
   /// Bought once in parent mode later; the test builds have it all open.
   final bool full;
 
-  Settings copyWith({Strictness? strictness, bool? leftHanded, bool? music, bool? sounds, bool? voice, int? dailyGoal, int? dailyTasks, bool? full}) => Settings(
+  /// How long one sitting may be before the pet gets sleepy (one of
+  /// [minuteChoices]).
+  final int minutes;
+
+  static const minuteChoices = [10, 15, 20, 30];
+
+  Settings copyWith({Strictness? strictness, bool? leftHanded, bool? music, bool? sounds, bool? voice, int? dailyGoal, int? dailyTasks, bool? full, int? minutes}) => Settings(
         strictness: strictness ?? this.strictness,
         leftHanded: leftHanded ?? this.leftHanded,
         music: music ?? this.music,
@@ -242,6 +249,7 @@ class Settings {
         dailyGoal: dailyGoal ?? this.dailyGoal,
         dailyTasks: dailyTasks ?? this.dailyTasks,
         full: full ?? this.full,
+        minutes: minutes ?? this.minutes,
       );
 
   Map<String, dynamic> toJson() => {
@@ -253,6 +261,7 @@ class Settings {
         'dailyGoal': dailyGoal,
         'dailyTasks': dailyTasks,
         'full': full,
+        'minutes': minutes,
       };
 
   factory Settings.fromJson(Map<String, dynamic> j) => Settings(
@@ -264,7 +273,84 @@ class Settings {
         dailyGoal: (j['dailyGoal'] as int? ?? 5).clamp(1, 20),
         dailyTasks: (j['dailyTasks'] as int? ?? 3).clamp(1, 5),
         full: j['full'] as bool? ?? true,
+        minutes: minuteChoices.contains(j['minutes']) ? j['minutes'] as int : 15,
       );
+}
+
+/// The sitting going on: the play time in it so far and when the app was
+/// last seen open. Closing the app (or leaving it in the background) for
+/// less than [awayIsRest] goes on with the same sitting, and that time is
+/// not play; [awayIsRest] or more is a rest, and a new sitting starts.
+class Sitting {
+  const Sitting(this.played, this.seen);
+
+  final Duration played;
+  final DateTime seen;
+
+  static const awayIsRest = Duration(minutes: 10);
+
+  /// The play time to go on from when the app is open again at [now]: the
+  /// same sitting within ten minutes, and also when the phone's clock was
+  /// moved back (that gives no extra time); a new sitting after.
+  Duration goOn(DateTime now) => now.difference(seen) >= awayIsRest ? Duration.zero : played;
+
+  Map<String, dynamic> toJson() => {'played': played.inSeconds, 'seen': seen.toIso8601String()};
+
+  static Sitting? fromJson(Object? j) {
+    if (j is! Map) return null;
+    final played = j['played'], seen = DateTime.tryParse(j['seen'] as String? ?? '');
+    if (played is! int || seen == null) return null;
+    return Sitting(Duration(seconds: played.clamp(0, 24 * 3600)), seen);
+  }
+}
+
+/// The parent gate's lock: three wrong answers in a row lock it for a
+/// minute, the next three for five, then fifteen. Saved, so closing the app
+/// does not open it; a right answer starts again from nothing.
+class GateLock {
+  const GateLock({this.misses = 0, this.level = 0, this.until});
+
+  /// Wrong answers in a row since the last lock.
+  final int misses;
+
+  /// Locks since the last right answer.
+  final int level;
+  final DateTime? until;
+
+  static const maxMisses = 3;
+  static const steps = [Duration(minutes: 1), Duration(minutes: 5), Duration(minutes: 15)];
+
+  /// How long the lock at [level] lasts.
+  Duration get length => steps[(level - 1).clamp(0, steps.length - 1)];
+
+  /// Whether the gate is locked at [now].
+  bool locked(DateTime now) => until != null && now.isBefore(until!);
+
+  /// The lock made right for [now]: a phone clock moved back cannot make it
+  /// last longer than its own length (or it might never end).
+  GateLock settled(DateTime now) {
+    final u = until;
+    if (u == null || u.difference(now) <= length) return this;
+    return GateLock(misses: misses, level: level, until: now.add(length));
+  }
+
+  /// A wrong answer at [now].
+  GateLock wrong(DateTime now) {
+    if (misses + 1 < maxMisses) return GateLock(misses: misses + 1, level: level, until: until);
+    final next = math.min(level + 1, steps.length);
+    return GateLock(level: next, until: now.add(steps[next - 1]));
+  }
+
+  Map<String, dynamic> toJson() => {'misses': misses, 'level': level, if (until != null) 'until': until!.toIso8601String()};
+
+  factory GateLock.fromJson(Object? j) {
+    if (j is! Map) return const GateLock();
+    return GateLock(
+      misses: (j['misses'] as int? ?? 0).clamp(0, maxMisses - 1),
+      level: (j['level'] as int? ?? 0).clamp(0, steps.length),
+      until: DateTime.tryParse(j['until'] as String? ?? ''),
+    );
+  }
 }
 
 /// Everything the app keeps: the story read, the pet, stars and cookies,
@@ -288,6 +374,9 @@ class Game {
     this.rewards = const [],
     this.taskDay,
     this.tasks = const [],
+    this.restSince,
+    this.sitting,
+    this.gate = const GateLock(),
   });
 
   final bool storyRead;
@@ -323,6 +412,21 @@ class Game {
   /// The characters the pet asked for on [taskDay].
   final String? taskDay;
   final List<String> tasks;
+
+  /// When the pet got sleepy (the play time was up); null when not resting.
+  final DateTime? restSince;
+
+  /// The sitting going on (saved, so closing and opening the app again
+  /// soon goes on with it).
+  final Sitting? sitting;
+  final GateLock gate;
+
+  static const restLength = Duration(hours: 1);
+
+  /// Resting for an hour after the play time ran out. A phone clock moved
+  /// back (now before the rest began) does not end it: the app still rests
+  /// (and RestGuard counts the hour again from now, so never more than one).
+  bool resting(DateTime now) => restSince != null && now.difference(restSince!) < restLength;
 
   Stage get stage => Stage.of(growth);
 
@@ -366,6 +470,10 @@ class Game {
     List<Reward>? rewards,
     String? taskDay,
     List<String>? tasks,
+    DateTime? restSince,
+    bool clearRest = false,
+    Sitting? sitting,
+    GateLock? gate,
   }) =>
       Game(
         storyRead: storyRead ?? this.storyRead,
@@ -384,7 +492,22 @@ class Game {
         rewards: rewards ?? this.rewards,
         taskDay: taskDay ?? this.taskDay,
         tasks: tasks ?? this.tasks,
+        restSince: clearRest ? null : (restSince ?? this.restSince),
+        sitting: sitting ?? this.sitting,
+        gate: gate ?? this.gate,
       );
+
+  // --- Play time ----------------------------------------------------------
+
+  /// The play time is up at [now]: the pet sleeps for an hour.
+  Game rest(DateTime now) => copyWith(restSince: now, sitting: Sitting(Duration.zero, now));
+
+  /// The hour is over, or a parent let play go on: a new sitting.
+  Game playOn(DateTime now) => copyWith(clearRest: true, sitting: Sitting(Duration.zero, now));
+
+  Game sat(Sitting s) => copyWith(sitting: s);
+
+  Game withGate(GateLock lock) => copyWith(gate: lock);
 
   // --- What happens -------------------------------------------------------
 
@@ -497,10 +620,14 @@ class Game {
   /// Picks today's characters if it has not been done today: the next new
   /// one in [order], and the rest from those already learned, the fewest
   /// stars and the longest ago first.
+  /// A parent who changes how many there are changes today's too: fewer
+  /// keeps the first ones, more adds to them.
   Game withTasks(DateTime now, List<String> order) {
     final day = dayOf(now);
-    if (taskDay == day && tasks.isNotEmpty) return this;
     final n = settings.dailyTasks;
+    if (taskDay == day && tasks.length == n) return this;
+    if (taskDay == day && tasks.length > n) return copyWith(tasks: tasks.take(n).toList());
+    final keep = taskDay == day ? tasks : const <String>[];
     final fresh = suggest(order);
     final learned = [for (final id in order) if ((glyphs[id]?.best ?? 0) > 0 && id != fresh) id];
     learned.sort((a, b) {
@@ -515,7 +642,9 @@ class Game {
       if (picked.length >= n) break;
       if (!picked.contains(id)) picked.add(id);
     }
-    return copyWith(taskDay: day, tasks: picked);
+    final all = [...keep, for (final id in picked) if (!keep.contains(id)) id];
+    if (taskDay == day && all.length == tasks.length) return this;
+    return copyWith(taskDay: day, tasks: all.take(n).toList());
   }
 
   /// Today's tasks done so far.
@@ -601,6 +730,9 @@ class Game {
         'rewards': [for (final r in rewards) r.toJson()],
         'taskDay': ?taskDay,
         'tasks': tasks,
+        if (restSince != null) 'restSince': restSince!.toIso8601String(),
+        if (sitting != null) 'sitting': sitting!.toJson(),
+        'gate': gate.toJson(),
       };
 
   /// Reads what was saved; anything missing or broken starts fresh rather
@@ -633,6 +765,9 @@ class Game {
       ],
       taskDay: j['taskDay'] as String?,
       tasks: [for (final t in j['tasks'] as List? ?? const []) if (t is String) t],
+      restSince: DateTime.tryParse(j['restSince'] as String? ?? ''),
+      sitting: Sitting.fromJson(j['sitting']),
+      gate: GateLock.fromJson(j['gate']),
     );
   }
 }

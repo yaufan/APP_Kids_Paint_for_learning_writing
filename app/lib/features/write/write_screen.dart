@@ -13,7 +13,6 @@ import '../../core/glyphs.dart';
 import '../../core/pets.dart';
 import '../../core/providers.dart';
 import '../../core/sounds.dart';
-import '../../core/voice.dart';
 import '../../core/writing.dart';
 import '../home/meters.dart';
 import '../pet/pet_view.dart';
@@ -31,7 +30,7 @@ class WriteScreen extends ConsumerStatefulWidget {
   ConsumerState<WriteScreen> createState() => _WriteScreenState();
 }
 
-class _WriteScreenState extends ConsumerState<WriteScreen> with SingleTickerProviderStateMixin {
+class _WriteScreenState extends ConsumerState<WriteScreen> with SingleTickerProviderStateMixin, HushOnLeave {
   late final Ticker _ticker;
   final _clock = ValueNotifier<double>(0);
   double get _t => _clock.value;
@@ -62,6 +61,15 @@ class _WriteScreenState extends ConsumerState<WriteScreen> with SingleTickerProv
   Size _canvas = Size.zero;
   int? _pointer;
   Timer? _nextStep;
+
+  /// From watching to tapping: after the last stroke is drawn and the
+  /// letter's name has been said ([_watchSaid]), not before.
+  Later? _afterWatch;
+  Future<void> _watchSaid = Future.value();
+
+  /// The letter being written may be finished when the play time is up.
+  late final Busy _busy;
+  Timer? _busyEnd;
   double _jumpAt = -10, _happyUntil = 0;
   String? _say;
   double _sayUntil = 0, _lastNudge = -10;
@@ -70,7 +78,7 @@ class _WriteScreenState extends ConsumerState<WriteScreen> with SingleTickerProv
   void initState() {
     super.initState();
     _sounds = ref.read(soundsProvider);
-    _voiceOut = ref.read(voiceProvider);
+    _busy = ref.read(busyProvider);
     _game = ref.read(gameProvider.notifier);
     _glyph = ref.read(glyphBookProvider).byId[widget.id] ?? ref.read(glyphBookProvider).all.first;
     final progress = ref.read(gameProvider).glyphs[_glyph.id];
@@ -79,8 +87,8 @@ class _WriteScreenState extends ConsumerState<WriteScreen> with SingleTickerProv
     final start = (progress?.right ?? 0) > 0 ? Step.write : Step.watch;
     _ticker = createTicker((e) {
       _clock.value = e.inMicroseconds / 1e6;
-      if (_step == Step.watch && _watched >= _glyph.strokes.length && _nextStep == null) {
-        _nextStep = Timer(const Duration(milliseconds: 700), () => _go(Step.tap));
+      if (_step == Step.watch && _watched >= _glyph.strokes.length && _afterWatch == null) {
+        _afterWatch = Later(const Duration(milliseconds: 700), () => _go(Step.tap), after: _watchSaid);
       }
       if (_say != null && _t > _sayUntil) setState(() => _say = null);
     })
@@ -94,6 +102,9 @@ class _WriteScreenState extends ConsumerState<WriteScreen> with SingleTickerProv
     _ticker.dispose();
     _clock.dispose();
     _nextStep?.cancel();
+    _afterWatch?.cancel();
+    _busyEnd?.cancel();
+    _busy.end(this);
     // Tries that did not end in a letter still tell parents what is hard.
     if (_stars == null && _misses > 0) {
       final game = _game, id = _glyph.id, misses = _misses;
@@ -101,19 +112,15 @@ class _WriteScreenState extends ConsumerState<WriteScreen> with SingleTickerProv
       Future.microtask(() => game.change((g, _) => g.missed(id, misses)));
     }
     _sounds.release(this);
-    _voiceOut.stop();
     super.dispose();
   }
 
   late final Sounds _sounds;
-  late final Voice _voiceOut;
   bool get _talks => ref.read(gameProvider).hatched && ref.read(gameProvider).stage.index >= Stage.toddler.index;
 
   double get _watched => (_t - _watchStart) / 0.9;
 
-  void _voice(String zh, {String? en}) {
-    if (ref.read(gameProvider).settings.voice) ref.read(voiceProvider).say(zh, en: en);
-  }
+  Future<void> _voice(String zh, {String? en}) => speak(ref, zh, en: en);
 
   /// The pet (once it can talk) or a bubble says [s].
   void _bubble(String s, [double seconds = 2.4]) {
@@ -127,6 +134,8 @@ class _WriteScreenState extends ConsumerState<WriteScreen> with SingleTickerProv
     if (!mounted) return;
     _nextStep?.cancel();
     _nextStep = null;
+    _afterWatch?.cancel();
+    _afterWatch = null;
     final first = _firstStep;
     _firstStep = false;
     setState(() {
@@ -153,7 +162,7 @@ class _WriteScreenState extends ConsumerState<WriteScreen> with SingleTickerProv
     });
     switch (step) {
       case Step.watch:
-        _voice(Strings.sayZh(_glyph), en: Strings.sayEn(_glyph));
+        _watchSaid = _voice(Strings.sayZh(_glyph), en: Strings.sayEn(_glyph));
       case Step.tap:
         _voice(Strings.tapStars);
         if (_talks) _bubble(Strings.startAtStar);
@@ -180,11 +189,15 @@ class _WriteScreenState extends ConsumerState<WriteScreen> with SingleTickerProv
   void _down(PointerDownEvent e) {
     if (_pointer != null || _stars != null) return; // one finger; no palms
     _pointer = e.pointer;
+    _busyEnd?.cancel();
+    _busy.start(this);
     final p = _fit.toGlyph(e.localPosition);
     switch (_step) {
       case Step.watch:
         break;
       case Step.tap:
+        // All the stars tapped: tracing is on its way.
+        if (_tapped >= _glyph.strokes.length) return;
         final s = _glyph.strokes[_tapped];
         if ((p - s.first).distance < 22) {
           _sounds.play(Sfx.star);
@@ -322,6 +335,9 @@ class _WriteScreenState extends ConsumerState<WriteScreen> with SingleTickerProv
       _hatchedNow = hatches;
     });
     _voice(hatches ? Strings.eggMoved : Strings.great);
+    // Written: a few seconds to enjoy the stars, then the play time may end.
+    _busyEnd?.cancel();
+    _busyEnd = Timer(const Duration(seconds: 3), () => _busy.end(this));
   }
 
   void _clear() {
@@ -348,14 +364,16 @@ class _WriteScreenState extends ConsumerState<WriteScreen> with SingleTickerProv
   Widget build(BuildContext context) {
     final g = ref.watch(gameProvider);
     final left = g.settings.leftHanded;
-    return Scaffold(
+    return BackKey(
+        onBack: () => goBack(context),
+        child: Scaffold(
       body: Paper(
         child: SafeArea(
           child: Column(children: [
             Padding(
               padding: const EdgeInsets.fromLTRB(12, 8, 12, 0),
               child: Row(children: [
-                CornerButton(label: Strings.back, icon: Icons.arrow_back_rounded, onTap: () => context.pop()),
+                CornerButton(label: Strings.back, icon: Icons.arrow_back_rounded, onTap: () => goBack(context)),
                 const Spacer(),
                 for (final s in Step.values) _StepChip(step: s, on: s == _step, onTap: () => _go(s)),
                 const Spacer(),
@@ -439,7 +457,7 @@ class _WriteScreenState extends ConsumerState<WriteScreen> with SingleTickerProv
       ),
       // How it went.
       bottomSheet: _stars == null ? null : _Result(stars: _stars!, hatched: _hatchedNow, onAgain: () => _go(Step.write), onNext: _nextId == null ? null : () => context.pushReplacement('/write/${Uri.encodeComponent(_nextId!)}'), onHome: () => context.go('/home')),
-    );
+    ));
   }
 }
 

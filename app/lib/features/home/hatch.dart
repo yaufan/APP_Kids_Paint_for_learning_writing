@@ -47,7 +47,7 @@ class _HatchOverlayState extends ConsumerState<HatchOverlay> with TickerProvider
   }
 
   void _say(String s) {
-    if (mounted && ref.read(gameProvider).settings.voice) ref.read(voiceProvider).say(s);
+    if (mounted) speak(ref, s);
   }
 
   Future<void> _tap() async {
@@ -211,9 +211,7 @@ class _GrowUpOverlayState extends ConsumerState<GrowUpOverlay> {
     super.initState();
     ref.read(soundsProvider).play(Sfx.celebrate);
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted && ref.read(gameProvider).settings.voice) {
-        ref.read(voiceProvider).say('${Strings.grewUp(widget.name, widget.stage)}。${Strings.newPower(widget.stage)}');
-      }
+      if (mounted) speak(ref, '${Strings.grewUp(widget.name, widget.stage)}。${Strings.newPower(widget.stage)}');
     });
   }
 

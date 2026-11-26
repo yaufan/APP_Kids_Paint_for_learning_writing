@@ -1,10 +1,11 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:go_router/go_router.dart';
 
 import '../../app/strings.dart';
 import '../../app/theme.dart';
 import '../../app/version.dart';
+import '../../app/widgets.dart';
+import '../../core/game.dart';
 import '../../core/providers.dart';
 import '../../core/writing.dart';
 import 'parent_sections.dart';
@@ -48,12 +49,14 @@ class ParentScreen extends ConsumerWidget {
           onChanged: set,
         );
 
-    return Scaffold(
+    return BackKey(
+        onBack: () => goBack(context),
+        child: Scaffold(
       backgroundColor: Book.parentBg,
       appBar: AppBar(
         backgroundColor: Book.parentBg,
         title: const Text(Strings.parentTitle),
-        leading: IconButton(icon: const Icon(Icons.close_rounded), tooltip: Strings.back, onPressed: () => context.pop()),
+        leading: IconButton(icon: const Icon(Icons.close_rounded), tooltip: Strings.back, onPressed: () => goBack(context)),
       ),
       body: ListView(padding: const EdgeInsets.fromLTRB(16, 8, 16, 32), children: [
         section(Strings.progress, [
@@ -68,6 +71,20 @@ class ParentScreen extends ConsumerWidget {
           const ProgressDetails(),
         ]),
         section(Strings.rewards, const [RewardsEditor()]),
+        section(Strings.playTime, [
+          Wrap(spacing: 8, children: [
+            for (final m in Settings.minuteChoices)
+              ChoiceChip(
+                key: ValueKey('minutes-$m'),
+                label: Text(Strings.minutes(m), style: const TextStyle(fontSize: 16)),
+                selected: s.minutes == m,
+                onSelected: (_) => game.settings((x) => x.copyWith(minutes: m)),
+              ),
+          ]),
+          const SizedBox(height: 8),
+          const Text(Strings.playTimeNote, style: TextStyle(fontSize: 13, height: 1.5, color: Book.inkSoft)),
+          const SizedBox(height: 6),
+        ]),
         section(Strings.writing, [
           const Text(Strings.strictness, style: TextStyle(fontSize: 17)),
           RadioGroup<Strictness>(
@@ -139,6 +156,6 @@ class ParentScreen extends ConsumerWidget {
           const SizedBox(height: 8),
         ]),
       ]),
-    );
+    ));
   }
 }

@@ -3,7 +3,6 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:go_router/go_router.dart';
 
 import '../../app/strings.dart';
 import '../../app/theme.dart';
@@ -60,7 +59,7 @@ class FindScreen extends ConsumerStatefulWidget {
   ConsumerState<FindScreen> createState() => _FindScreenState();
 }
 
-class _FindScreenState extends ConsumerState<FindScreen> with TickerProviderStateMixin {
+class _FindScreenState extends ConsumerState<FindScreen> with TickerProviderStateMixin, HushOnLeave {
   late final Sounds _sounds;
   late final _random = widget.random ?? math.Random();
   late List<FindRound> _rounds;
@@ -70,7 +69,7 @@ class _FindScreenState extends ConsumerState<FindScreen> with TickerProviderStat
   var _finished = false;
   var _happy = false;
   late final _wobbleCtl = AnimationController(vsync: this, duration: const Duration(milliseconds: 500));
-  Timer? _next;
+  Later? _next;
 
   @override
   void initState() {
@@ -100,9 +99,7 @@ class _FindScreenState extends ConsumerState<FindScreen> with TickerProviderStat
 
   FindRound get _now => _rounds[_round];
 
-  void _say(String zh, {String? en}) {
-    if (mounted && ref.read(gameProvider).settings.voice) ref.read(voiceProvider).say(zh, en: en);
-  }
+  Future<void> _say(String zh, {String? en}) => mounted ? speak(ref, zh, en: en) : Future.value();
 
   void _ask() {
     final t = _now.target;
@@ -131,8 +128,9 @@ class _FindScreenState extends ConsumerState<FindScreen> with TickerProviderStat
       _found = g.id;
       _happy = true;
     });
-    _say(Strings.findRight);
-    _next = Timer(const Duration(milliseconds: 1300), () {
+    final said = _say(Strings.findRight);
+    // The next block is asked for once 「找到了！」 has been said.
+    _next = Later(const Duration(milliseconds: 1300), after: said, () {
       if (!mounted) return;
       if (_round + 1 >= _rounds.length) {
         _sounds.play(Sfx.celebrate);
@@ -156,7 +154,9 @@ class _FindScreenState extends ConsumerState<FindScreen> with TickerProviderStat
     final species = g.species;
     final art = species == null ? null : ref.watch(petArtProvider)[species];
     final round = _now;
-    return Scaffold(
+    return BackKey(
+        onBack: () => goBack(context),
+        child: Scaffold(
       body: Stack(children: [
         if (species != null) Positioned.fill(child: Art('homes/${species.name}', fit: BoxFit.cover)),
         SafeArea(
@@ -174,7 +174,7 @@ class _FindScreenState extends ConsumerState<FindScreen> with TickerProviderStat
               Positioned(
                 left: 12,
                 top: 8,
-                child: CornerButton(label: Strings.home, icon: Icons.home_rounded, onTap: () => context.pop()),
+                child: CornerButton(label: Strings.home, icon: Icons.home_rounded, onTap: () => goBack(context)),
               ),
               Positioned(
                 left: 80,
@@ -233,14 +233,14 @@ class _FindScreenState extends ConsumerState<FindScreen> with TickerProviderStat
                       },
                     ),
                     const SizedBox(width: 20),
-                    BookButton(label: Strings.home, icon: const Icon(Icons.home_rounded, color: Book.ink, size: 36), onTap: () => context.pop()),
+                    BookButton(label: Strings.home, icon: const Icon(Icons.home_rounded, color: Book.ink, size: 36), onTap: () => goBack(context)),
                   ]),
                 ),
             ]);
           }),
         ),
       ]),
-    );
+    ));
   }
 }
 

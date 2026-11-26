@@ -36,9 +36,7 @@ class _RewardOverlayState extends ConsumerState<RewardOverlay> with SingleTicker
     _sounds.play(Sfx.celebrate);
     _sounds.hold(this, Music.play);
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted && ref.read(gameProvider).settings.voice) {
-        ref.read(voiceProvider).say('${Strings.reached}${Strings.parentsSay(widget.reward.text)}');
-      }
+      if (mounted) speak(ref, '${Strings.reached}${Strings.parentsSay(widget.reward.text)}');
     });
   }
 

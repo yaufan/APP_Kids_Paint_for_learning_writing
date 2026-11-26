@@ -46,7 +46,7 @@ class HomeScreen extends ConsumerStatefulWidget {
   ConsumerState<HomeScreen> createState() => _HomeScreenState();
 }
 
-class _HomeScreenState extends ConsumerState<HomeScreen> with SingleTickerProviderStateMixin {
+class _HomeScreenState extends ConsumerState<HomeScreen> with SingleTickerProviderStateMixin, HushOnLeave {
   late final Ticker _ticker;
   final _clock = ValueNotifier<double>(0);
   final _particles = Particles();
@@ -79,6 +79,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> with SingleTickerProvid
   double? _ballAt;
   bool _sleeping = false;
   double? _feastOpenedAt;
+  double _dayCheckedAt = 0;
   String? _say;
   double _sayUntil = 0;
   double _playUntil = 0;
@@ -97,8 +98,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> with SingleTickerProvid
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
       // Today's tasks are picked the first time the home opens each day.
-      final order = [for (final x in ref.read(glyphBookProvider).all) x.id];
-      _game.change((g, now) => g.withTasks(now, order));
+      _today();
       final g = ref.read(gameProvider);
       if (!g.hatched) _speak(Strings.eggHint, 4);
       if (g.feastReady(_now)) {
@@ -121,6 +121,18 @@ class _HomeScreenState extends ConsumerState<HomeScreen> with SingleTickerProvid
   GameNotifier get _game => ref.read(gameProvider.notifier);
   late final Sounds _sounds;
 
+  /// Today's tasks: picked again when a new day starts while the app stays
+  /// open (or in the background overnight), and when a parent changed how
+  /// many there are.
+  void _today() {
+    final order = [for (final x in ref.read(glyphBookProvider).all) x.id];
+    final g = ref.read(gameProvider);
+    if (!identical(g.withTasks(_now, order), g)) _game.change((g, now) => g.withTasks(now, order));
+  }
+
+  /// The feast box was just opened (it shows open for a few seconds).
+  bool get _feastOpening => _feastOpenedAt != null && _t - _feastOpenedAt! < 4;
+
   void _tick(Duration elapsed) {
     final t = elapsed.inMicroseconds / 1e6;
     _clock.value = t;
@@ -138,6 +150,10 @@ class _HomeScreenState extends ConsumerState<HomeScreen> with SingleTickerProvid
       _careDone(Care.ball);
     }
     _updateMusic();
+    if (t - _dayCheckedAt >= 1) {
+      _dayCheckedAt = t;
+      _today();
+    }
     if (_say != null && t > _sayUntil) setState(() => _say = null);
   }
 
@@ -159,7 +175,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> with SingleTickerProvid
       _say = text;
       _sayUntil = _t + seconds;
     });
-    if (ref.read(gameProvider).settings.voice) ref.read(voiceProvider).say(text);
+    speak(ref, text);
   }
 
   // --- Where things are ---------------------------------------------------
@@ -477,7 +493,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> with SingleTickerProvid
   }
 
   void _feast() {
-    if (_feastOpenedAt != null) return;
+    if (_feastOpening) return;
     _sounds.play(Sfx.celebrate);
     _particles.confetti(_screen, _t);
     _chewUntil = _t + 2.6;
@@ -500,7 +516,9 @@ class _HomeScreenState extends ConsumerState<HomeScreen> with SingleTickerProvid
     if (species == null) return const Scaffold(body: SizedBox());
     final art = ref.watch(petArtProvider)[species];
     final now = _now;
-    return Scaffold(
+    // Home: the phone's back key does nothing (it would close the app).
+    return BackKey(
+        child: Scaffold(
       body: LayoutBuilder(builder: (context, box) {
         _screen = box.biggest;
         final pad = MediaQuery.paddingOf(context);
@@ -519,7 +537,10 @@ class _HomeScreenState extends ConsumerState<HomeScreen> with SingleTickerProvid
         }
         _tools[Carry.shower] = Offset(w * 0.5 / buttons + 6, toolsY - 96);
         final rightX = w - 16 - 96;
-        final feast = g.feastReady(now) || (_feastOpenedAt != null && _t - _feastOpenedAt! < 4);
+        final feast = g.feastReady(now) || _feastOpening;
+        // The left column fits between the hearts and the care tools,
+        // however many tasks a parent asked for (a small phone too).
+        final leftTop = pad.top + 64, leftRoom = math.max(120.0, (g.hatched ? h - pad.bottom - 112 : h - pad.bottom) - 8 - leftTop);
 
         return Listener(
           behavior: HitTestBehavior.translucent,
@@ -556,7 +577,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> with SingleTickerProvid
                   excludeSemantics: true,
                   child: GestureDetector(
                     onTap: _feast,
-                    child: _feastOpenedAt == null
+                    child: !_feastOpening
                         ? const Breathing(amount: 0.05, period: Duration(milliseconds: 1200), child: Art('items/feast_closed'))
                         : const Art('items/feast_open'),
                   ),
@@ -597,9 +618,15 @@ class _HomeScreenState extends ConsumerState<HomeScreen> with SingleTickerProvid
             if (g.hatched && g.name != null && !_sleeping)
               Positioned(
                 left: 12,
-                top: pad.top + 64,
+                top: leftTop,
                 width: 84,
-                child: Column(children: [
+                height: leftRoom,
+                child: FittedBox(
+                  fit: BoxFit.scaleDown,
+                  alignment: Alignment.topCenter,
+                  child: SizedBox(
+                  width: 84,
+                  child: Column(mainAxisSize: MainAxisSize.min, children: [
                   if (g.tasks.isNotEmpty)
                     TaskCard(
                       tasks: [for (final id in g.tasks) ?ref.read(glyphBookProvider).byId[id]],
@@ -615,6 +642,8 @@ class _HomeScreenState extends ConsumerState<HomeScreen> with SingleTickerProvid
                   const SizedBox(height: 8),
                   SmallArtButton(label: Strings.find, art: 'items/magnifier', onTap: () => context.push('/find')),
                 ]),
+                ),
+                ),
               ),
             // Right: write, the stars, the cookies.
             Positioned(
@@ -729,7 +758,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> with SingleTickerProvid
           ]),
         );
       }),
-    );
+    ));
   }
 
   Widget _scene(Game g, PetArt art, double t, Species species) {
