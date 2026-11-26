@@ -52,7 +52,19 @@
 - 示範影片（每一版都要給使用者）：在 `app/` 裡 `flutter test test/demo/demo_video_test.dart --dart-define=DEMO=true`（約 5～10 分鐘，要 ffmpeg），再在專案根目錄 `python3 tools/demo_audio.py` 把背景音樂和音效混進去。輸出 `app/build/demo/demo.mp4`；`chapters.txt` 是每一段開始的格數（每秒 10 格），用來剪新功能的片段。
 
 ## 程式在哪裡
-- `app/lib/core/`：字形（`glyphs.dart`）、判斷寫對（`writing.dart`）、寵物和成長規則（`pets.dart`、`game.dart`）、存檔、聲音、語音。
-- `app/lib/features/`：開場故事（`story`）、寵物的家（`home`）、選字（`letters`）、寫字四關（`write`）、家長關卡和家長模式（`parent`）。
+- `app/lib/core/`：字形（`glyphs.dart`）、判斷寫對（`writing.dart`）、寵物和成長規則（`pets.dart`、`game.dart`：還有玩的時間 `Sitting`、休息 `restSince`、家長關卡的鎖 `GateLock`）、存檔、聲音（`sounds.dart`：媒體音量、不搶聲音焦點、音樂一個接一個換）、語音（`voice.dart`：只念最新的一句）、`providers.dart`（`busyProvider` 正在寫的字、`hiddenProvider` APP 在背景）。
+- `app/lib/app/`：路由和玩的時間（`app.dart` 的 `RestGuard`：家長模式、家長關卡、背景不算；關掉十分鐘內接著算；家長模式放著五分鐘或 APP 到背景就關上）、共用元件（`widgets.dart`：`speak`、`HushOnLeave` 離開畫面只停自己的話、`Later` 等語音念完、`BackKey` 返回鍵）。
+- `app/lib/features/`：開場故事（`story`）、寵物的家（`home`）、選字（`letters`）、寫字四關（`write`）、字母圖鑑（`book`）、找字母（`find`）、休息（`rest`）、家長關卡和家長模式（`parent`）。
+- 測試：`screens_test.dart` 是檢查程式後加的（玩的時間、返回鍵、語音、過半夜、小手機、家長關卡）；`safety_test.dart` 也檢查語音的設定、不備份、打包時的權限。
 - 字形：`design/glyphs/glyphs.py` 產生 `app/assets/glyphs.json`，筆順規則在 `docs/letters.md`。
 - 圖：`design/art/`（Python 畫 SVG，繪本風格）；聲音：`design/sounds/make_sounds.py`。
+
+## 目前的狀態（2026-11-26）
+- 0.2.1 已發布。0.2.2 做好了、**還沒發布**（在工作分支 `claude/relaxed-albattani-6mbwpz` 上，推 `main` 要先問使用者）。本機的分析、全部測試、完整流程（手機和平板）都過了。
+- 0.2.2 是檢查兄弟 APP 以後的修正：
+  - 新的「每次可以玩多久」（家長設 10／15／20／30 分鐘）：寵物想睡覺的休息畫面（`features/rest/`，圖 `items/paper_pencil.svg`、聲音 `yawn.wav`）。
+  - 語音：按「下一個」新的字不會被切掉、「看」等念完才換「點」、離開畫面只停自己的話、背景不說話、語音啟動時只念最新的一句。
+  - 返回鍵不會關掉 APP；過了半夜任務和大餐正常；家長改任務個數當天就變；小手機左邊那排不會被擋住；「點」最後一顆星星後多點不出錯；學會幾個字的獎勵不超過全部的字。
+  - 家長關卡：答錯鎖 1、5、15 分鐘，關掉 APP 也記得；家長模式放著五分鐘或 APP 到背景就關上。
+  - 聲音用媒體音量（靜音、震動也有聲音）、不互相打斷；Android 11 以後的語音設定；不跟著手機備份；打包時多檢查相機、麥克風、聯絡人、照片的權限。
+- 還沒在真手機上試過：語音（Android 11 以後有沒有聲音、「L, lion」念完才換步驟）、靜音或震動時的聲音、休息畫面和打哈欠的聲音、返回鍵。
